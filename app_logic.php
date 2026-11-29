@@ -2,8 +2,15 @@
 
 session_start();
 require_once("includes/functions.php");
+require_once("includes/security.php");
 require_once("includes/db_cons.php");
 $errors = [];
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+    && (isset($_POST['register']) || isset($_POST['login_user']) || isset($_POST['reset-password']) || isset($_POST['new_password']))
+    && !fundline_csrf_valid($_POST['csrf_token'] ?? null)) {
+    http_response_code(403);
+    exit('The form has expired. Reload the page and try again.');
+}
 $username = "";
 $name = "";
 $email = "";
@@ -21,8 +28,8 @@ if (isset($_POST['register'])) {
     $name = mysqli_real_escape_string($db, $_POST['name']);
     $email = mysqli_real_escape_string($db, $_POST['email']);
     $contact = mysqli_real_escape_string($db, $_POST['contact']);
-    $password1 = mysqli_real_escape_string($db, $_POST['password1']);
-    $password2 = mysqli_real_escape_string($db, $_POST['password2']);
+    $password1 = is_string($_POST['password1'] ?? null) ? $_POST['password1'] : '';
+    $password2 = is_string($_POST['password2'] ?? null) ? $_POST['password2'] : '';
     $txref = "rave" . uniqid();
     $role = "user";
 
@@ -63,7 +70,7 @@ if (isset($_POST['register'])) {
     }
     if (count($errors) == 0) {
         //encrypt the password before saving into database
-        $password = md5($password1);
+        $password = fundline_hash_password($password1);
         $query = "INSERT INTO `users` (`id`, `username`, `name`, `email`, `contact`, `txref`, `password`, `role`)
                   VALUES (NULL, '{$username}', '{$name}', '{$email}', '{$contact}', '{$txref}', '{$password}', '{$role}')";
         if (mysqli_query($db, $query)) {
@@ -114,33 +121,28 @@ if (isset($_GET['token'])) {
     $_SESSION['token'] = mysqli_real_escape_string($db, $_GET['token']);
 }
 
-//Login
+// Login accepts verified legacy hashes and upgrades them after successful authentication.
 if (isset($_POST['login_user'])) {
-    $username = mysqli_real_escape_string($db, $_POST['username']);
-    $password = mysqli_real_escape_string($db, $_POST['password']);
-    $status = 1;
-
-    if (empty($username)) {
-        array_push($errors, "Username is required");
-    }
-    if (empty($password)) {
-        array_push($errors, "Password is required");
-    }
-
-    if (count($errors) == 0) {
-        $password = md5($password);
-        $query = "SELECT * FROM users WHERE username='$username' AND (password='$password' AND status='$status')";
-        $results = mysqli_query($db, $query);
-        if (mysqli_num_rows($results) == 1) {
-            $user = mysqli_fetch_array($results);
-            $_SESSION['user_id'] = $user['id'];
-            $_SESSION['username'] = $user['username'];
-            $_SESSION['name'] = $user['name'];
-            $_SESSION['contact'] = $user['contact'];
-            $_SESSION['email'] = $user['email'];
-            redirect_to("dashboard.php");
-        } else {
-            array_push($errors, "Wrong username/password combination");
+    $username = is_string($_POST['username'] ?? null) ? $_POST['username'] : '';
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    if ($username === '' || $password === '') {
+        $errors[] = 'Username and password are required';
+    } else {
+        try {
+            $user = fundline_authenticate($db, $username, $password);
+            if ($user === null) {
+                $errors[] = 'Wrong username/password combination';
+            } else {
+                session_regenerate_id(true);
+                $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+                foreach (['id' => 'user_id', 'username' => 'username', 'name' => 'name', 'contact' => 'contact', 'email' => 'email'] as $field => $key) {
+                    $_SESSION[$key] = $user[$field];
+                }
+                header('Location: dashboard.php', true, 303);
+                exit;
+            }
+        } catch (mysqli_sql_exception $error) {
+            $errors[] = 'Sign-in is temporarily unavailable.';
         }
     }
 }
@@ -178,26 +180,24 @@ if (isset($_POST['reset-password'])) {
     }
 }
 
-// ENTER A NEW PASSWORD
+// Store a modern hash and consume the reset token after a successful reset.
 if (isset($_POST['new_password'])) {
-    $new_pass = mysqli_real_escape_string($db, $_POST['new_pass']);
-    $new_pass_c = mysqli_real_escape_string($db, $_POST['new_pass_c']);
-
-    // Grab to token that came from the email link
-    $token = $_SESSION['token'];
-    if (empty($new_pass) || empty($new_pass_c)) array_push($errors, "Password is required");
-    if ($new_pass !== $new_pass_c) array_push($errors, "Password do not match");
-    if (count($errors) == 0) {
-        // select email address of user from the password_reset table 
-        $sql = "SELECT email FROM password_resets WHERE token='$token' LIMIT 1";
-        $results = mysqli_query($db, $sql);
-        $email = mysqli_fetch_assoc($results)['email'];
-
-        if ($email) {
-            $new_pass = md5($new_pass);
-            $sql = "UPDATE users SET password='$new_pass' WHERE email='$email'";
-            $results = mysqli_query($db, $sql);
-            header('location: login.php');
+    $new_pass = is_string($_POST['new_pass'] ?? null) ? $_POST['new_pass'] : '';
+    $new_pass_c = is_string($_POST['new_pass_c'] ?? null) ? $_POST['new_pass_c'] : '';
+    $token = is_string($_SESSION['token'] ?? null) ? $_SESSION['token'] : '';
+    if ($new_pass === '' || $new_pass_c === '') $errors[] = 'Password is required';
+    if ($new_pass !== $new_pass_c) $errors[] = 'Passwords do not match';
+    if (!$errors) {
+        try {
+            if (fundline_reset_password($db, $token, $new_pass)) {
+                unset($_SESSION['token']);
+                session_regenerate_id(true);
+                header('Location: login.php', true, 303);
+                exit;
+            }
+            $errors[] = 'The reset link is invalid or has already been used.';
+        } catch (mysqli_sql_exception $error) {
+            $errors[] = 'Password reset is temporarily unavailable.';
         }
     }
 }

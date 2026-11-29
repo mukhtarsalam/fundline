@@ -13,6 +13,7 @@ if ((logged_in() == true)) {
             <h2 class="form-header">Login</h2>
             <p class="error">Only logged in users can upload business ideas! <br> Please login to continue </p>
             <form method="POST" action="">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(fundline_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
                 <?php include('includes/errors.php'); ?>
                 <div class="form-group">
                     <input type="text" class="form-control" placeholder="Email/Phone Number" name="username">
