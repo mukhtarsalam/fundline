@@ -2,6 +2,12 @@
 require_once("includes/functions.php");
 require_once("includes/db_cons.php");
 session_start();
+require_once __DIR__ . '/includes/security.php';
+if (fundline_positive_id($_SESSION['user_id'] ?? null) === null) {
+    header('Location: login.php', true, 303);
+    exit;
+}
+$csrfToken = htmlspecialchars(fundline_csrf_token(), ENT_QUOTES, 'UTF-8');
 
 if (isset($_GET['logout'])) {
     session_destroy();
@@ -106,6 +112,7 @@ if (mysqli_num_rows($results) == 1) {
                         <div class='col-lg-6 col-md-6 col-sm-6 delete-button'>
                         <form action='delete_post.php' method='POST'>
                         <input type='hidden' name='id' value='$id'>
+                        <input type='hidden' name='csrf_token' value='$csrfToken'>
                         <button type='submit' class='btn btn-primary' name='delete_post' onclick='return deleletconfig()'>Delete</button></form></p></div>
                         </div>
                     </div></div>

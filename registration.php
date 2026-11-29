@@ -12,6 +12,7 @@ if ((logged_in() == true)) {
             <h2 class="form-header">Sign Up</h2>
             <p class="sign-up-note"><strong>Welcome! Please note that you will be charged a one-time registration fee of ₦2000 to complete your registration.</strong></p>
             <form method="POST" action="">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(fundline_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
                 <?php include('includes/errors.php'); ?>
                 <div class="form-group">
                     <input type="text" class="form-control" placeholder="Full Name" name="name">

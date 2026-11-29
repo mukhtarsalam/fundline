@@ -9,6 +9,7 @@
         <div class="listing-form">
             <h2>Recover password</h2>
             <form method="post" action="new_pass.php">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(fundline_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
                 <?php include('includes/errors.php'); ?>
                 <div class="form-group">
                     <input type="password" class="form-control form-control-lg" id="proposal-title" placeholder="Enter new password" name="new_pass">

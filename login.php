@@ -12,6 +12,7 @@ if ((logged_in() == true)) {
         <div class="col-lg-5 col-md-8 col-sm-10 my-form">
             <h2 class="form-header">Login</h2>
             <form method="POST" action="">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(fundline_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
                 <?php include('includes/errors.php'); ?>
                 <div class="form-group">
                     <input type="text" class="form-control" placeholder="Email/Phone Number" name="username">
